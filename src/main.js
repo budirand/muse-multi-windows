@@ -15,6 +15,7 @@ let usageStats = {};
 const lastUsedAt = new Map();
 const busyAccounts = new Set();
 let ramSaverEnabled = true;
+let appSettings = { minimizeToTray:false, autostart:false, notifications:true, channels:[] };
 let tray = null;
 let unreadCount = 0;
 const cancelledAccounts = new Set();
