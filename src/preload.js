@@ -1,0 +1,25 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('museMulti', {
+  listAccounts: () => ipcRenderer.invoke('accounts:list'),
+  addAccount: label => ipcRenderer.invoke('accounts:add', label),
+  renameAccount: (id, label) => ipcRenderer.invoke('accounts:rename', id, label),
+  updateAccount: (id, label, mention) => ipcRenderer.invoke('accounts:update', id, label, mention),
+  deleteAccount: id => ipcRenderer.invoke('accounts:delete', id),
+  showAccount: id => ipcRenderer.invoke('view:show', id),
+  hideViews: () => ipcRenderer.invoke('view:hide'),
+  setBounds: bounds => ipcRenderer.invoke('view:bounds', bounds),
+  reloadAccount: id => ipcRenderer.invoke('view:reload', id),
+  listGroup: () => ipcRenderer.invoke('group:list'),
+  clearGroup: () => ipcRenderer.invoke('group:clear'),
+  sendGroup: text => ipcRenderer.invoke('group:send', text),
+  onGroupMessage: cb => ipcRenderer.on('group-message', (_e, msg) => cb(msg)),
+  onGroupProgress: cb => ipcRenderer.on('group-progress', (_e, msg) => cb(msg)),
+  getDiscordSettings: () => ipcRenderer.invoke('discord:settings'),
+  connectDiscord: (token, channelId) => ipcRenderer.invoke('discord:connect', token, channelId),
+  disconnectDiscord: () => ipcRenderer.invoke('discord:disconnect'),
+  syncDiscordRoles: () => ipcRenderer.invoke('discord:syncRoles'),
+  getMonitor: () => ipcRenderer.invoke('monitor:list'),
+  scanQuota: () => ipcRenderer.invoke('quota:scanAll'),
+  setRamSaver: enabled => ipcRenderer.invoke('monitor:ramSaver', enabled),
+  onDiscordStatus: cb => ipcRenderer.on('discord-status', (_e, msg) => cb(msg))
+});

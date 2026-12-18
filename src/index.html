@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Multi Discord Bridge</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, Segoe UI, Arial, sans-serif; background:#10131a; color:#eef1f8; overflow:hidden; }
+  #app { display:grid; grid-template-columns:300px 1fr; height:100vh; }
+  aside { background:#151a26; border-right:1px solid #293146; padding:18px; overflow:auto; }
+  h1 { font-size:21px; margin:0 0 6px; }
+  .sub { color:#9aa7bd; font-size:13px; line-height:1.45; margin-bottom:18px; }
+  button { border:0; border-radius:11px; padding:10px 13px; background:#5865f2; color:white; font-weight:700; cursor:pointer; }
+  button.secondary { background:#252d42; color:#dbe4f5; }
+  button.danger { background:#3a2330; color:#ff9db1; }
+  input { width:100%; border:1px solid #33405d; background:#0d111b; color:#fff; border-radius:10px; padding:10px; margin:6px 0 10px; }
+  label { font-size:12px; color:#aebbd2; font-weight:700; }
+  .account { display:flex; align-items:center; gap:10px; width:100%; text-align:left; margin:7px 0; background:#1c2436; }
+  .account.active { outline:2px solid #5865f2; }
+  .dot { width:14px; height:14px; border-radius:50%; flex:0 0 auto; }
+  .mention { color:#93a2bb; font-size:12px; font-weight:500; }
+  .row { display:flex; gap:8px; }
+  .row button { flex:1; }
+  main { position:relative; min-width:0; }
+  #toolbar { height:64px; display:flex; align-items:center; gap:10px; padding:0 18px; background:#121826; border-bottom:1px solid #293146; }
+  #status { color:#aebbd2; font-size:13px; }
+  #panel { position:absolute; inset:64px 0 0 0; padding:22px; overflow:auto; background:radial-gradient(circle at top right,#26315a 0,#10131a 45%); }
+  .card { max-width:760px; background:rgba(21,26,38,.92); border:1px solid #2b3650; border-radius:18px; padding:22px; margin-bottom:16px; }
+  .card h2 { margin-top:0; }
+  code { background:#0b0f18; padding:2px 6px; border-radius:6px; }
+  #log { white-space:pre-wrap; color:#c6d2e6; font-size:13px; line-height:1.55; max-height:260px; overflow:auto; }
+  .hint { color:#93a2bb; font-size:13px; line-height:1.55; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>Muse Multi</h1>
+    <div class="sub">Discord bridge untuk Windows. Login tiap akun Muse sekali di sini, lalu kendalikan semuanya dari channel Discord.</div>
+    <button id="homeBtn" style="width:100%">🏠 Beranda & Discord</button>
+    <h3>Akun Muse</h3>
+    <div id="accounts"></div>
+    <div class="row">
+      <button id="addBtn" class="secondary">+ Akun</button>
+      <button id="reloadBtn" class="secondary">Reload</button>
+    </div>
+    <p class="hint">Klik akun untuk login ke muse.ai. Klik <b>✎ Edit nama</b> untuk mengganti nama tampilan dan handle panggilannya, misalnya Muse 1 menjadi Arsitek dengan handle @arsitek.</p>
+  </aside>
+  <main>
+    <div id="toolbar">
+      <strong id="title">Discord Bridge</strong>
+      <span id="status">Belum terhubung</span>
+    </div>
+    <section id="panel">
+      <div class="card">
+        <h2>Multi Chat</h2>
+        <p class="hint">Ruang grup di aplikasi Windows. Panggil dengan handle, misalnya <code>@muse-1</code>, <code>@arsitek</code>, atau <code>@semua</code>. Tanpa handle berarti semua akun.</p>
+        <div id="groupChat" style="height:320px;overflow:auto;background:#0d111b;border:1px solid #2b3650;border-radius:14px;padding:14px;line-height:1.55"></div>
+        <textarea id="groupInput" rows="3" placeholder="Tulis pesan untuk grup… contoh: @semua brainstorming ide game" style="width:100%;margin-top:10px;border:1px solid #33405d;background:#0d111b;color:#fff;border-radius:12px;padding:12px"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="groupSend">Kirim ke grup</button>
+          <button id="groupClear" class="secondary">Bersihkan riwayat</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Hubungkan Discord</h2>
+        <p class="hint">Buat bot di Discord Developer Portal, aktifkan <b>Message Content Intent</b>, undang bot ke server kamu, lalu isi token dan Channel ID di bawah. Token disimpan terenkripsi di PC ini.</p>
+        <label>Bot Token</label>
+        <input id="token" type="password" placeholder="Token bot Discord">
+        <label>Channel ID</label>
+        <input id="channel" placeholder="Contoh: 123456789012345678">
+        <div class="row">
+          <button id="connectBtn">Hubungkan Discord</button>
+          <button id="disconnectBtn" class="secondary">Putuskan</button>
+        </div>
+        <button id="syncRolesBtn" class="secondary" style="width:100%;margin-top:8px">Buat role @mention di Discord</button>
+        <p class="hint">Setelah role dibuat, ketik <code>@</code> di Discord dan nama tiap Muse muncul di dropdown seperti anggota grup. Bot perlu izin Manage Roles.</p>
+      </div>
+      <div class="card">
+        <h2>Cara pakai di Discord</h2>
+        <p class="hint">Di channel yang dipilih, tulis <code>@muse-1 halo</code>, <code>@muse-2 @muse-3 brainstorming...</code>, atau <code>@semua ...</code>. Tanpa mention, pesan dikirim ke semua akun. Balasan tiap Muse dikirim kembali ke Discord dengan nama akunnya. Jika Muse menyebut Muse lain, pesan diteruskan otomatis maksimal 3 tingkat.</p>
+        <p class="hint">Ganti nama juga bisa dari Discord: <code>!nama @muse-1 Arsitek</code>, lalu <code>!handle @muse-1 arsitek</code>. Ketik <code>!daftar</code> untuk melihat semua nama dan handle.</p>
+        <p class="hint">Aplikasi ini harus tetap berjalan di Windows selama Discord bridge dipakai.</p>
+      </div>
+      <div class="card">
+        <h2>Monitoring</h2>
+        <p class="hint">Estimasi token dihitung dari teks yang lewat bridge (karakter ÷ 4). Untuk sisa kuota Weekly & Additional, klik Cek kuota: aplikasi membaca popup kuota dari sesi muse.ai tiap akun, sama seperti aplikasi Android.</p>
+        <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="ramSaver" type="checkbox" style="width:auto;margin:0"> Hemat RAM: tidurkan sesi yang tidak dipakai 5 menit (login tetap tersimpan)</label>
+        <button id="quotaBtn" class="secondary" style="margin:8px 0">Cek kuota Weekly & Additional semua akun</button><div id="quota" class="hint"></div><div id="monitor" class="hint">Memuat…</div>
+      </div>
+      <div class="card">
+        <h2>Log</h2>
+        <div id="log"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+let accounts = [];
+let activeId = null;
+const $ = id => document.getElementById(id);
+function log(text) {
+  $('log').textContent += `[${new Date().toLocaleTimeString()}] ${text}\n`;
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function reportBounds() {
+  const panel = $('panel').getBoundingClientRect();
+  window.museMulti.setBounds({ x: Math.round(panel.x), y: Math.round(panel.y), width: Math.round(panel.width), height: Math.round(panel.height) });
+}
+async function renderAccounts() {
+  accounts = await window.museMulti.listAccounts();
+  $('accounts').innerHTML = '';
+  for (const account of accounts) {
+    const btn = document.createElement('button');
+    btn.className = 'account' + (account.id === activeId ? ' active' : '');
+    btn.innerHTML = `<span class="dot" style="background:${account.color}"></span><span>${account.label}<br><span class="mention">@${account.mention}</span></span>`;
+    btn.onclick = async () => {
+      activeId = account.id;
+      $('title').textContent = account.label;
+      reportBounds();
+      await window.museMulti.showAccount(account.id);
+      renderAccounts();
+    };
+    const edit = document.createElement('button');
+    edit.className = 'secondary';
+    edit.textContent = '✎ Edit nama';
+    edit.style.width = '100%';
+    edit.onclick = async () => {
+      const label = prompt('Nama tampilan di Discord', account.label);
+      if (!label) return;
+      const mention = prompt('Handle untuk memanggil, tanpa @. Contoh: arsitek', account.mention);
+      if (!mention) return;
+      const result = await window.museMulti.updateAccount(account.id, label, mention);
+      log(result.message);
+      if (!result.ok) alert(result.message);
+      renderAccounts();
+    };
+    $('accounts').appendChild(btn);
+    $('accounts').appendChild(edit);
+  }
+}
+$('homeBtn').onclick = async () => {
+  activeId = null;
+  $('title').textContent = 'Discord Bridge';
+  await window.museMulti.hideViews();
+  renderAccounts();
+};
+$('addBtn').onclick = async () => { await window.museMulti.addAccount(); renderAccounts(); };
+$('reloadBtn').onclick = () => { if (activeId) window.museMulti.reloadAccount(activeId); };
+$('connectBtn').onclick = async () => {
+  $('status').textContent = 'Menghubungkan…';
+  const result = await window.museMulti.connectDiscord($('token').value.trim(), $('channel').value.trim());
+  $('status').textContent = result.message;
+  log(result.message);
+};
+$('disconnectBtn').onclick = async () => {
+  const result = await window.museMulti.disconnectDiscord();
+  $('status').textContent = result.message;
+  log(result.message);
+};
+$('syncRolesBtn').onclick = async () => {
+  const result = await window.museMulti.syncDiscordRoles();
+  log(result.message); alert(result.message);
+};
+$('quotaBtn').onclick = async () => {
+  $('quota').textContent = 'Membaca kuota tiap akun…';
+  const results = await window.museMulti.scanQuota();
+  $('quota').innerHTML = results.map(r => `<p><b>${r.label}</b><br>${r.lines.length ? r.lines.map(x=>x.replace(/</g,'&lt;')).join('<br>') : 'Popup kuota tidak ditemukan. Buka tab akun ini, pastikan sudah login, lalu coba lagi.'}</p>`).join('');
+};
+$('ramSaver').onchange = async () => {
+  const result = await window.museMulti.setRamSaver($('ramSaver').checked);
+  log(result.ramSaverEnabled ? 'Hemat RAM dinyalakan.' : 'Hemat RAM dimatikan.');
+  refreshMonitor();
+};
+async function refreshMonitor() {
+  const data = await window.museMulti.getMonitor();
+  $('ramSaver').checked = data.ramSaverEnabled;
+  $('monitor').innerHTML = `<p><b>Total RAM aplikasi: ${data.totalRamMb} MB</b></p>` + data.accounts.map(a =>
+    `<p><b>${a.label}</b> @${a.mention} — ${a.state}<br>RAM ${a.ramMb} MB · CPU ${a.cpuPercent}% · terkirim ${a.sent} · balasan ${a.replies} · gagal ${a.failures}<br>Estimasi token lewat bridge: ${a.estimatedTokens.toLocaleString('id-ID')} · rata-rata ${a.avgSeconds} detik${a.lastAt ? ' · terakhir ' + new Date(a.lastAt).toLocaleString('id-ID') : ''}</p>`
+  ).join('');
+}
+setInterval(refreshMonitor, 3000);
+function renderGroupMessage(m) {
+  const div = document.createElement('div');
+  div.style.margin = '0 0 14px';
+  div.innerHTML = `<b></b> <span class="mention"></span><div style="white-space:pre-wrap"></div>`;
+  div.querySelector('b').textContent = m.author;
+  div.querySelector('.mention').textContent = '@' + m.mention;
+  div.querySelector('div').textContent = m.text;
+  $('groupChat').appendChild(div);
+  $('groupChat').scrollTop = $('groupChat').scrollHeight;
+}
+async function loadGroup() {
+  $('groupChat').innerHTML = '';
+  (await window.museMulti.listGroup()).forEach(renderGroupMessage);
+}
+$('groupSend').onclick = async () => {
+  const text = $('groupInput').value.trim();
+  if (!text) return;
+  $('groupInput').value = '';
+  renderGroupMessage(await window.museMulti.sendGroup(text));
+};
+$('groupInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('groupSend').click(); }
+});
+$('groupClear').onclick = async () => { await window.museMulti.clearGroup(); loadGroup(); };
+window.museMulti.onGroupMessage(renderGroupMessage);
+window.museMulti.onGroupProgress(log);
+window.museMulti.onDiscordStatus(text => { $('status').textContent = text; log(text); });
+window.addEventListener('resize', reportBounds);
+(async () => {
+  const settings = await window.museMulti.getDiscordSettings();
+  $('channel').value = settings.channelId || '';
+  $('status').textContent = settings.connected ? 'Discord terhubung' : (settings.hasToken ? 'Token tersimpan, belum terhubung' : 'Belum terhubung');
+  await renderAccounts();
+  refreshMonitor();
+  loadGroup();
+  reportBounds();
+})();
+</script>
+</body>
+</html>
