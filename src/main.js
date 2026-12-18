@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, session, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, session, safeStorage, dialog, Tray, Menu, Notification, nativeImage } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { Client, GatewayIntentBits, Partials } = require('discord.js');
 const fs = require('fs');
@@ -15,6 +15,12 @@ let usageStats = {};
 const lastUsedAt = new Map();
 const busyAccounts = new Set();
 let ramSaverEnabled = true;
+let tray = null;
+let unreadCount = 0;
+const cancelledAccounts = new Set();
+let pendingOffline = [];
+let lastDiscordMessageId = null;
+const recentDownloads = [];
 
 const dataDir = () => app.getPath('userData');
 const accountsFile = () => path.join(dataDir(), 'accounts.json');
@@ -74,6 +80,15 @@ function ensureView(account) {
     }
     return { action: 'deny' };
   });
+  view.webContents.session.on('will-download', (_e, item) => {
+    const dir = path.join(app.getPath('downloads'), 'MuseMulti');
+    fs.mkdirSync(dir, { recursive:true });
+    const savePath = path.join(dir, item.getFilename());
+    item.setSavePath(savePath);
+    item.once('done', (_ev, state) => {
+      if (state === 'completed') recentDownloads.push({ accountId: account.id, path: savePath, name: item.getFilename(), at: Date.now() });
+    });
+  });
   view.webContents.loadURL('https://muse.ai');
   views.set(account.id, view);
   lastUsedAt.set(account.id, Date.now());
@@ -111,13 +126,30 @@ async function waitLoaded(webContents, timeoutMs = 45000) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function dispatchToAccount(account, prompt, onProgress, onPartial = null) {
+async function dispatchToAccount(account, prompt, onProgress, onPartial = null, attachments = []) {
   const view = ensureView(account);
   const wc = view.webContents;
+  cancelledAccounts.delete(account.id);
   onProgress(`${account.label}: membuka sesi…`);
   await waitLoaded(wc);
   await sleep(400);
 
+  for (const att of attachments.slice(0, 5)) {
+    const uploaded = await wc.executeJavaScript(`(async () => {
+      try {
+        const res = await fetch(${JSON.stringify(att.url)});
+        const blob = await res.blob();
+        const file = new File([blob], ${JSON.stringify(att.name)}, { type: blob.type });
+        const input = document.querySelector('input[type="file"]');
+        if (!input) return false;
+        const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles:true }));
+        return true;
+      } catch { return false; }
+    })()`, true).catch(() => false);
+    onProgress(uploaded ? `${account.label}: lampiran ${att.name} terupload.` : `${account.label}: lampiran ${att.name} gagal upload otomatis, link disertakan di prompt.`);
+    await sleep(800);
+  }
   const baseline = await wc.executeJavaScript(`(() => document.body ? document.body.innerText : '')()`, true).catch(() => '');
   const injected = await wc.executeJavaScript(`(() => {
     const prompt = ${JSON.stringify(prompt)};
@@ -174,6 +206,10 @@ async function dispatchToAccount(account, prompt, onProgress, onPartial = null) 
   let stable = 0;
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
+    if (cancelledAccounts.has(account.id)) {
+      await wc.executeJavaScript(`(() => { const b=[...document.querySelectorAll('button')].find(x=>/stop|berhenti/i.test((x.getAttribute('aria-label')||'')+' '+x.innerText)); if(b) b.click(); })()`, true).catch(()=>{});
+      return { ok:false, text:`${account.label} dihentikan.` };
+    }
     await sleep(1000);
     const snapshot = await wc.executeJavaScript(`(() => {
       const selectors = ['[data-message-author-role="assistant"]','[data-role="assistant"]','article','[class*="assistant" i]','[class*="message" i]'];
@@ -216,7 +252,7 @@ function parseMentions(text) {
   return [...found];
 }
 
-async function runGroupDispatch({ text, targetIds, depth = 0, onAgentMessage = null, onPartial = null }) {
+async function runGroupDispatch({ text, targetIds, depth = 0, onAgentMessage = null, onPartial = null, attachments = [] }) {
   const targets = accounts.filter(a => targetIds.includes(a.id));
   const results = await Promise.all(targets.map(async account => {
     const others = accounts.filter(a => a.id !== account.id).map(a => `${a.label} (@${a.mention})`).join(', ');
@@ -237,7 +273,7 @@ async function runGroupDispatch({ text, targetIds, depth = 0, onAgentMessage = n
     try {
       result = await dispatchToAccount(account, prompt, msg => {
         win.webContents.send('group-progress', msg);
-      }, onPartial ? partial => onPartial(account, partial) : null);
+      }, onPartial ? partial => onPartial(account, partial) : null, attachments);
     } finally {
       busyAccounts.delete(account.id); lastUsedAt.set(account.id, Date.now());
     }
@@ -251,6 +287,12 @@ async function runGroupDispatch({ text, targetIds, depth = 0, onAgentMessage = n
     };
     groupMessages.push(message); saveGroup();
     win.webContents.send('group-message', message);
+    if (!win.isFocused() || !win.isVisible()) {
+      unreadCount += 1;
+      win.setTitle(`(${unreadCount}) Muse Multi`);
+      if (tray) tray.setToolTip(`Muse Multi — ${unreadCount} balasan belum dibaca`);
+      if (Notification.isSupported()) new Notification({ title: account.label, body: message.text.slice(0, 140) }).show();
+    }
     if (onAgentMessage) await onAgentMessage(account, message).catch(() => {});
     return message;
   }));
@@ -293,6 +335,17 @@ function createWindow() {
     }
   });
   win.loadFile(path.join(__dirname, 'index.html'));
+  const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAOklEQVR42mP8z8BQz0AEYBxVSF+FABJADsZ7hHkA0s2gKqYQ8s0g0oGk0Q0w0h0j0k0l0m0n0o0p0q0r0s0t0u0v0w0x0y0zAABJADsZ7hHkAAAASUVORK5CYII=');
+  tray = new Tray(icon.resize({ width:16, height:16 }));
+  tray.setToolTip('Muse Multi');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label:'Buka Muse Multi', click:() => { win.show(); win.focus(); } },
+    { type:'separator' },
+    { label:'Keluar', click:() => app.quit() }
+  ]));
+  tray.on('double-click', () => { win.show(); win.focus(); });
+  win.on('minimize', e => { e.preventDefault(); win.hide(); });
+  win.on('focus', () => { unreadCount = 0; win.setTitle('Muse Multi'); if (tray) tray.setToolTip('Muse Multi'); });
   win.on('resize', layoutViews);
 }
 
@@ -429,14 +482,54 @@ async function scanQuota(account) {
       wc.sendInputEvent({ type:'keyUp', keyCode:'Escape' });
     }
   }
-  return { id:account.id, label:account.label, lines:hits, at:new Date().toISOString() };
+  const parsePct = keyword => {
+    for (const line of hits) {
+      if (new RegExp(keyword, 'i').test(line)) {
+        const m = line.match(/(\d+(?:\.\d+)?)\s*%/);
+        if (m) return Math.min(100, parseFloat(m[1]));
+      }
+    }
+    return null;
+  };
+  const weekly = parsePct('weekly|mingguan');
+  const additional = parsePct('additional|tambahan');
+  account.quota = { weekly, additional, at:new Date().toISOString() };
+  saveAccounts();
+  return { id:account.id, label:account.label, lines:hits, weekly, additional, at:account.quota.at };
 }
 ipcMain.handle('quota:scanAll', async () => {
   const results = [];
   for (const account of accounts) results.push(await scanQuota(account).catch(err => ({ id:account.id, label:account.label, lines:[`Gagal membaca kuota: ${err.message}`] })));
   return results;
 });
-ipcMain.handle('group:list', () => groupMessages);
+
+async function newChatFor(account) {
+  const view = ensureView(account);
+  await view.webContents.loadURL('https://muse.ai').catch(() => {});
+  await waitLoaded(view.webContents);
+  await sleep(800);
+  await view.webContents.executeJavaScript(`(() => {
+    const b = [...document.querySelectorAll('button,a')].find(x => /new chat|chat baru|new conversation/i.test((x.getAttribute('aria-label')||'') + ' ' + x.innerText));
+    if (b) b.click();
+  })()`, true).catch(() => {});
+  lastUsedAt.set(account.id, Date.now());
+  return { ok:true, message:`Sesi baru dimulai untuk ${account.label}.` };
+}
+ipcMain.handle('account:stop', (_e, id) => { cancelledAccounts.add(id); return { ok:true }; });
+ipcMain.handle('account:newChat', async (_e, id) => {
+  const account = accounts.find(a => a.id === id);
+  return account ? newChatFor(account) : { ok:false, message:'Akun tidak ditemukan.' };
+});
+ipcMain.handle('account:appearance', (_e, id, color, avatar) => {
+  const account = accounts.find(a => a.id === id);
+  if (!account) return { ok:false };
+  if (/^#[0-9a-f]{6}$/i.test(color || '')) account.color = color;
+  account.avatar = String(avatar || '').trim().slice(0, 4);
+  saveAccounts();
+  return { ok:true, accounts: publicAccounts() };
+});
+ipcMain.handle('app:unread', () => unreadCount);
+ipcMain.handle('group:list' , () => groupMessages);
 ipcMain.handle('group:clear', () => { groupMessages = []; saveGroup(); return groupMessages; });
 ipcMain.handle('group:send', async (_e, text) => {
   const userMessage = { id: crypto.randomUUID(), author:'Anda', mention:'anda', text, at:new Date().toISOString(), kind:'user' };
@@ -578,14 +671,50 @@ async function connectDiscord(token, channelId) {
     try {
       const channel = await discordClient.channels.fetch(channelId);
       await channel.send('✅ Muse Multi Discord Bridge terhubung. Tulis `@muse-1`, `@muse-2`, atau `@semua` untuk memanggil Muse.');
+      const savedState = loadJson(path.join(dataDir(), 'discord-state.json'), {});
+      lastDiscordMessageId = savedState.lastMessageId || null;
+      if (lastDiscordMessageId) {
+        const missed = await channel.messages.fetch({ after: lastDiscordMessageId, limit: 50 }).catch(() => null);
+        if (missed) {
+          pendingOffline = [...missed.values()].filter(m => !m.author.bot && parseMentions(m.content).length).sort((a,b)=>a.createdTimestamp-b.createdTimestamp);
+          if (pendingOffline.length) {
+            await channel.send(`📥 Ada ${pendingOffline.length} pesan yang masuk saat bridge offline:\n` + pendingOffline.map((m,i)=>`${i+1}. ${m.author.username}: ${m.content.slice(0,120)}`).join('\n') + '\nKetik `!jalankan` untuk memproses semuanya, atau `!abaikan` untuk melewati.');
+          }
+        }
+      }
     } catch (err) {
       discordStatus(`Terhubung, tapi gagal mengirim ke channel: ${err.message}`);
     }
   });
   discordClient.on('messageCreate', async message => {
     if (message.author.bot || message.channelId !== discordChannelId) return;
+    lastDiscordMessageId = message.id;
+    saveJson(path.join(dataDir(), 'discord-state.json'), { lastMessageId: message.id });
     const text = message.content.trim();
     if (!text) return;
+    if (/^!abaikan$/i.test(text)) { pendingOffline = []; await message.channel.send('Antrean offline diabaikan.').catch(()=>{}); return; }
+    if (/^!jalankan$/i.test(text)) {
+      const queue = pendingOffline; pendingOffline = [];
+      if (!queue.length) { await message.channel.send('Tidak ada antrean offline.').catch(()=>{}); return; }
+      for (const queued of queue) {
+        let ids = parseMentions(queued.content);
+        if (!ids.length) ids = accounts.map(a=>a.id);
+        await runGroupDispatch({ text: queued.content, targetIds: ids,
+          attachments: [...queued.attachments.values()].map(a=>({name:a.name,url:a.url})),
+          onAgentMessage: (account, m) => sendDiscordAs(account, m.text, message.channel) }).catch(()=>{});
+      }
+      return;
+    }
+    const stopCmd = text.match(/^!stop\s+@?([a-z0-9_-]+)$/i);
+    const baruCmd = text.match(/^!baru\s+@?([a-z0-9_-]+)$/i);
+    if (stopCmd || baruCmd) {
+      const handle = (stopCmd || baruCmd)[1].toLowerCase();
+      const account = accounts.find(a => a.mention.toLowerCase() === handle);
+      if (!account) { await message.channel.send(`Akun @${handle} tidak ditemukan.`).catch(()=>{}); return; }
+      if (stopCmd) { cancelledAccounts.add(account.id); await message.channel.send(`⏹ ${account.label} dihentikan.`).catch(()=>{}); }
+      else { const r = await newChatFor(account); await message.channel.send(`🆕 ${r.message}`).catch(()=>{}); }
+      return;
+    }
     if (/^!syncroles$/i.test(text)) {
       const result = await syncDiscordRoles().catch(err => ({ ok:false, message:err.message }));
       await message.channel.send(result.ok ? `✅ ${result.message}` : `❌ ${result.message}`).catch(() => {});
@@ -615,6 +744,9 @@ async function connectDiscord(token, channelId) {
     let targetIds = parseMentions(text);
     if (!targetIds.length) targetIds = accounts.map(a => a.id);
     const names = accounts.filter(a => targetIds.includes(a.id)).map(a => a.label).join(', ');
+    const attachments = [...message.attachments.values()].map(a => ({ name:a.name, url:a.url, size:a.size }));
+    const dispatchText = attachments.length ? text + '\n\nLampiran dari Discord:\n' + attachments.map(a=>`- ${a.name}: ${a.url}`).join('\n') : text;
+    const dispatchStartedAt = Date.now();
     await message.channel.send(`⏳ Meneruskan ke ${names}…`).catch(() => {});
     const streamers = new Map();
     const streamerFor = account => {
@@ -622,12 +754,15 @@ async function connectDiscord(token, channelId) {
       return streamers.get(account.id);
     };
     runGroupDispatch({
-      text,
+      text: dispatchText,
       targetIds,
+      attachments,
       onPartial: (account, partial) => streamerFor(account).partial(partial),
       onAgentMessage: async (account, agentMessage) => {
         const done = await streamerFor(account).final(agentMessage.text).catch(() => false);
         if (!done) await sendDiscordAs(account, agentMessage.text, message.channel);
+        const files = recentDownloads.filter(d => d.accountId === account.id && d.at >= dispatchStartedAt);
+        for (const f of files) await message.channel.send({ content:`📎 File dari ${account.label}: ${f.name}`, files:[f.path] }).catch(()=>{});
       }
     }).catch(async err => {
       await message.channel.send(`❌ Bridge error: ${err.message || err}`).catch(() => {});
