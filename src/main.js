@@ -324,7 +324,7 @@ function createWindow() {
   ramSaverEnabled = savedSettings.ramSaverEnabled !== false;
   appSettings = { ...appSettings, ...savedSettings };
   if (!accounts.length) {
-    accounts = [1,2,3,4,5].map(n => ({
+    accounts = [1].map(n => ({
       id: crypto.randomUUID(), label: `Muse ${n}`, mention: `muse-${n}`,
       color: ['#7c5cff','#00a6a6','#ff7a59','#3d8bfd','#d6336c'][n-1]
     }));

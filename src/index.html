@@ -9,11 +9,11 @@
   *{box-sizing:border-box} body{margin:0;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
   #app{display:grid;grid-template-columns:272px 1fr;height:100vh}
   aside{background:#12151c;border-right:1px solid var(--line);display:flex;flex-direction:column}
-  .brand{padding:20px 20px 14px;display:flex;gap:12px;align-items:center}
+  .brand{-webkit-app-region:drag;padding:20px 20px 14px;display:flex;gap:12px;align-items:center}
   .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#5865f2,#8b5cf6);display:grid;place-items:center;font-weight:800}
   .brand b{font-size:17px}.brand span{display:block;color:var(--muted);font-size:12px;font-weight:400}
   nav{padding:6px 12px;display:grid;gap:4px}
-  nav button{display:flex;justify-content:space-between;align-items:center;background:none;border:0;color:var(--muted);padding:10px 12px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;text-align:left}
+  nav button{-webkit-app-region:no-drag;display:flex;justify-content:space-between;align-items:center;background:none;border:0;color:var(--muted);padding:10px 12px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;text-align:left}
   nav button:hover{background:var(--panel2);color:var(--text)} nav button.active{background:#2a2f3a;color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
   .badge{background:var(--danger);color:#fff;border-radius:999px;min-width:20px;height:20px;display:none;place-items:center;font-size:11px;padding:0 6px}
   .side-section{padding:16px 20px 8px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
@@ -25,7 +25,7 @@
   .account small{display:block;color:var(--muted);margin-top:1px}
   .side-actions{padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--line)}
   main{position:relative;min-width:0;display:flex;flex-direction:column}
-  header{height:64px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 24px;background:#12151c}
+  header{-webkit-app-region:drag;height:64px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 24px;background:#12151c}
   header h1{font-size:17px;margin:0} #status{color:var(--muted);font-size:13px}
   .spacer{flex:1}
   button.btn{border:1px solid rgb(255 255 255/.08);border-radius:4px;min-height:36px;padding:10px 14px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
@@ -62,7 +62,7 @@
     aside,header{background:#f7f7f7} nav button.active{background:#e9edf7;color:#1b1b1b}
     input,textarea,#groupChat{background:#fff} code{background:#f0f0f0}
   }
-  @media (max-width:1000px){#app{grid-template-columns:76px 1fr}.brand div,nav button{font-size:0}.brand{justify-content:center}.side-section,.account span:last-child{display:none}.account{justify-content:center}.side-actions{grid-template-columns:1fr}}
+  @media (max-width:1000px){#app{grid-template-columns:76px 1fr}.brand div,nav button{-webkit-app-region:no-drag;font-size:0}.brand{justify-content:center}.side-section,.account span:last-child{display:none}.account{justify-content:center}.side-actions{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -84,7 +84,7 @@
     </div>
   </aside>
   <main>
-    <header><h1 id="title">Dashboard</h1><span id="status">Belum terhubung ke Discord</span><div class="spacer"></div><span class="hint">Ctrl+K untuk command palette</span></header>
+    <header><h1 id="title">Dashboard</h1><span id="status">Belum terhubung ke Discord</span><div class="spacer"></div><span class="hint">Seret header untuk memindahkan jendela</span></header>
     <section id="panel">
       <div class="view active" id="view-dashboard">
         <div class="alert" id="quotaAlert"></div>
@@ -148,7 +148,7 @@
           <button class="btn" id="saveSettings">Simpan pengaturan</button>
         </div>
         <div class="card"><h2>Shortcut keyboard</h2><p class="hint">
-          <code>Ctrl+K</code> command palette · <code>Ctrl+1</code> Dashboard · <code>Ctrl+2</code> Multi Chat · <code>Ctrl+3</code> Discord · <code>Ctrl+4</code> Monitoring · <code>Ctrl+5</code> Settings
+          <code>Ctrl+1</code> Dashboard · <code>Ctrl+2</code> Multi Chat · <code>Ctrl+3</code> Discord · <code>Ctrl+4</code> Monitoring · <code>Ctrl+5</code> Settings
         </p></div>
       </div>
     </section>
@@ -192,6 +192,7 @@ async function renderAccounts(){
         <button class="btn secondary small" onclick="editAccount('${a.id}')">Edit nama</button>
         <button class="btn secondary small" onclick="newChat('${a.id}')">Chat baru</button>
         <button class="btn danger small" onclick="stopAccount('${a.id}')">Stop</button>
+        <button class="btn danger small" onclick="deleteAccount('${a.id}')">Hapus akun</button>
       </div>
       <div class="row" style="margin-top:10px;align-items:center">
         <input type="color" value="${esc(a.color)}" onchange="setColor('${a.id}',this.value)">
@@ -205,14 +206,25 @@ async function renderAccounts(){
 }
 window.editAccount=async id=>{
   const a=accounts.find(x=>x.id===id);
-  const label=prompt('Nama tampilan',a.label);if(!label)return;
-  const mention=prompt('Handle tanpa @',a.mention);if(!mention)return;
-  const r=await window.museMulti.updateAccount(id,label,mention);log(r.message);if(!r.ok)alert(r.message);renderAccounts();
+  const vals=await openModal('Edit akun',[{label:'Nama tampilan',value:a.label},{label:'Handle tanpa @',value:a.mention}]);
+  if(!vals)return;
+  const r=await window.museMulti.updateAccount(id,vals[0],vals[1]);log(r.message);if(!r.ok)alert(r.message);renderAccounts();
+};
+window.deleteAccount=async id=>{
+  const a=accounts.find(x=>x.id===id);
+  const vals=await openModal('Hapus akun '+a.label+'?',[{label:'Ketik HAPUS untuk konfirmasi. Sesi login akun ini akan dihapus.',value:'',placeholder:'HAPUS'}],'Hapus');
+  if(!vals||vals[0]!=='HAPUS')return;
+  await window.museMulti.deleteAccount(id);log('Akun '+a.label+' dihapus.');renderAccounts();renderBotTokens();
 };
 window.newChat=async id=>{const r=await window.museMulti.newChat(id);log(r.message)};
 window.stopAccount=async id=>{await window.museMulti.stopAccount(id);log('Perintah stop dikirim.')};
 window.setColor=async(id,color)=>{await window.museMulti.setAppearance(id,color,accounts.find(a=>a.id===id).avatar||'');renderAccounts()};
-window.setAvatar=async id=>{const a=accounts.find(x=>x.id===id);const v=prompt('Inisial atau emoji avatar (maks 4 karakter)',a.avatar||'');if(v===null)return;await window.museMulti.setAppearance(id,a.color,v);renderAccounts()};
+window.setAvatar=async id=>{
+  const a=accounts.find(x=>x.id===id);
+  const vals=await openModal('Avatar / inisial',[{label:'Inisial atau emoji (maks 4 karakter)',value:a.avatar||''}]);
+  if(!vals)return;
+  await window.museMulti.setAppearance(id,a.color,vals[0]);renderAccounts();
+};
 $('addBtn').onclick=async()=>{await window.museMulti.addAccount();renderAccounts()};
 $('reloadBtn').onclick=()=>{if(activeId)window.museMulti.reloadAccount(activeId)};
 $('quotaBtn').onclick=async()=>{
@@ -287,28 +299,6 @@ $('connectBotsBtn').onclick=async()=>{
   log(results.length?results.map(r=>`${r.label}: ${r.ok?'terhubung sebagai '+r.tag:'gagal '+r.message}`).join('\n'):'Belum ada token bot yang disimpan.');
   renderAccounts();renderBotTokens();
 };
-const paletteActions=()=>[
-  ...['dashboard','chat','discord','monitor','settings'].map(v=>({label:'Buka '+v,run:()=>showView(v)})),
-  ...accounts.map(a=>({label:`Buka akun ${a.label} (@${a.mention})`,run:()=>document.querySelector(`.account[data-id="${a.id}"]`)?.click()})),
-  ...accounts.map(a=>({label:`Chat baru ${a.label}`,run:()=>newChat(a.id)})),
-  ...accounts.map(a=>({label:`Stop ${a.label}`,run:()=>stopAccount(a.id)})),
-  {label:'Perbarui kuota semua akun',run:()=>$('quotaBtn').click()},
-  {label:'Cek kesehatan sesi',run:async()=>{await window.museMulti.checkHealth();renderAccounts()}},
-];
-function renderPalette(){
-  const q=$('paletteInput').value.toLowerCase();
-  const items=paletteActions().filter(a=>a.label.toLowerCase().includes(q)).slice(0,12);
-  $('paletteList').innerHTML=items.map((a,i)=>`<button class="account" data-i="${i}">${esc(a.label)}</button>`).join('');
-  $('paletteList').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{$('palette').style.display='none';items[i].run()});
-}
-$('paletteInput').oninput=renderPalette;
-document.addEventListener('keydown',e=>{
-  if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();$('palette').style.display='block';$('paletteInput').value='';renderPalette();$('paletteInput').focus()}
-  if(e.key==='Escape')$('palette').style.display='none';
-  const views=['dashboard','chat','discord','monitor','settings'];
-  if(e.ctrlKey&&views[Number(e.key)-1]){e.preventDefault();showView(views[Number(e.key)-1])}
-});
-$('palette').addEventListener('click',e=>{if(e.target.id==='palette')$('palette').style.display='none'});
 window.addEventListener('resize',reportBounds);
 (async()=>{
   const s=await window.museMulti.getDiscordSettings();
@@ -317,11 +307,36 @@ window.addEventListener('resize',reportBounds);
   await renderAccounts();renderBotTokens();loadSettings();await loadGroup();refreshMonitor();reportBounds();
 })();
 </script>
-<div id="palette" style="display:none;position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:50">
-  <div style="max-width:560px;margin:12vh auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;box-shadow:0 16px 48px rgb(0 0 0/.4)">
-    <input id="paletteInput" placeholder="Ketik perintah atau nama akun…">
-    <div id="paletteList"></div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgb(0 0 0/.5);z-index:60">
+  <div style="max-width:420px;margin:18vh auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px">
+    <h3 id="modalTitle" style="margin:0 0 14px"></h3>
+    <div id="modalFields" style="display:grid;gap:10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px">
+      <button class="btn secondary" id="modalCancel">Batal</button>
+      <button class="btn" id="modalOk">Simpan</button>
+    </div>
   </div>
 </div>
+<script>
+let modalResolve=null;
+window.openModal=(title,fields,okLabel='Simpan')=>new Promise(resolve=>{
+  modalResolve=resolve;
+  document.getElementById('modalTitle').textContent=title;
+  document.getElementById('modalOk').textContent=okLabel;
+  document.getElementById('modalFields').innerHTML=fields.map((f,i)=>`<label style="display:grid;gap:6px;font-size:13px;color:var(--muted)">${f.label}<input id="modalField${i}" value="${String(f.value??'').replace(/"/g,'&quot;')}" placeholder="${f.placeholder||''}"></label>`).join('');
+  document.getElementById('modal').style.display='block';
+  const first=document.getElementById('modalField0'); if(first){first.focus();first.select()}
+});
+const closeModal=v=>{document.getElementById('modal').style.display='none';if(modalResolve)modalResolve(v);modalResolve=null};
+document.getElementById('modalCancel').onclick=()=>closeModal(null);
+document.getElementById('modalOk').onclick=()=>{
+  const vals=[...document.querySelectorAll('#modalFields input')].map(i=>i.value);
+  closeModal(vals);
+};
+document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal(null)});
+</script>
 </body>
 </html>
+
+<style>header button,header input,header select{-webkit-app-region:no-drag}</style>
