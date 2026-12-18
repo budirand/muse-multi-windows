@@ -1,0 +1,53 @@
+{
+  "description": "Discord bridge for multiple isolated muse.ai accounts on Windows.",
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1",
+    "electron-builder": "^26.18.0"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "muse-multi-windows",
+  "scripts": {
+    "package:win": "electron-packager . MuseMulti --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=\"^/dist$\"",
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "release:win": "electron-builder --win nsis --publish always"
+  },
+  "version": "0.7.0",
+  "build": {
+    "appId": "id.brody.musemulti",
+    "productName": "MuseMulti",
+    "files": [
+      "src/**",
+      "package.json",
+      "README.txt"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "budirand",
+        "repo": "muse-multi-windows"
+      }
+    ]
+  }
+}

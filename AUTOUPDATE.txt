@@ -1,0 +1,18 @@
+INSTALLER + AUTO-UPDATE GRATIS VIA GITHUB RELEASES
+
+Yang sudah disiapkan:
+- Installer NSIS MuseMulti Setup.exe (electron-builder)
+- Auto-update di aplikasi (electron-updater): cek saat dibuka dan tiap 6 jam, unduh di background, tanya restart untuk memasang
+- GitHub Actions workflow .github/workflows/release.yml: build installer di Windows runner dan publish ke GitHub Releases saat tag v* di-push
+- Tanpa sertifikat berbayar: SmartScreen menampilkan Unknown publisher, klik More info > Run anyway saat install pertama
+
+Langkah sekali saja:
+1. Buat repo GitHub publik bernama muse-multi-windows.
+2. Di package.json, ganti GANTI_USERNAME_GITHUB dengan username GitHub kamu.
+3. Upload isi folder ini ke repo tersebut.
+4. Buat tag versi, contoh: git tag v0.7.0 lalu git push origin v0.7.0
+5. GitHub Actions otomatis membangun installer dan menerbitkannya di Releases.
+6. Download MuseMulti Setup 0.7.0.exe dari Releases dan install sekali.
+7. Untuk update berikutnya: naikkan version di package.json, push tag baru (v0.8.0, dst). Aplikasi lama akan menawarkan update sendiri.
+
+Catatan: repo publik membuat auto-update bekerja tanpa token. Jangan upload token Discord atau data login ke repo.
