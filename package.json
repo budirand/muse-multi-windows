@@ -46,7 +46,8 @@
       {
         "provider": "github",
         "owner": "budirand",
-        "repo": "muse-multi-windows"
+        "repo": "muse-multi-windows",
+        "releaseType": "release"
       }
     ]
   }
