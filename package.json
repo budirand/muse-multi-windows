@@ -18,7 +18,7 @@
     "dist:win": "electron-builder --win nsis --publish never",
     "release:win": "electron-builder --win nsis --publish always"
   },
-  "version": "0.9.2",
+  "version": "0.9.3",
   "build": {
     "appId": "id.brody.musemulti",
     "productName": "MuseMulti",
