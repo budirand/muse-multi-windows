@@ -295,7 +295,6 @@ async function runGroupDispatch({ text, targetIds, depth = 0, onAgentMessage = n
     if (!win.isFocused() || !win.isVisible()) {
       unreadCount += 1;
       win.setTitle(`(${unreadCount}) Muse Multi`);
-      if (tray) tray.setToolTip(`Muse Multi — ${unreadCount} balasan belum dibaca`);
       if (appSettings.notifications && Notification.isSupported()) new Notification({ title: account.label, body: message.text.slice(0, 140) }).show();
     }
     if (onAgentMessage) await onAgentMessage(account, message).catch(() => {});
@@ -347,17 +346,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'index.html'));
   win.once('ready-to-show', () => { win.show(); win.focus(); });
   setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 3000);
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
-  tray = new Tray(icon.resize({ width:16, height:16 }));
-  tray.setToolTip('Muse Multi');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label:'Buka Muse Multi', click:() => { win.show(); win.focus(); } },
-    { type:'separator' },
-    { label:'Keluar', click:() => app.quit() }
-  ]));
-  tray.on('double-click', () => { win.show(); win.focus(); });
-  win.on('minimize', e => { if (appSettings.minimizeToTray && tray && !tray.isDestroyed()) { e.preventDefault(); win.hide(); } });
-  win.on('focus', () => { unreadCount = 0; win.setTitle('Muse Multi'); if (tray) tray.setToolTip('Muse Multi'); });
+  win.on('focus', () => { unreadCount = 0; win.setTitle('Muse Multi'); });
   win.on('resize', layoutViews);
 }
 
