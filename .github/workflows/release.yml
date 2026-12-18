@@ -1,5 +1,6 @@
 name: Build and release Windows installer
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 permissions:
