@@ -6,7 +6,7 @@
 <title>Muse Multi</title>
 <style>
   :root{--bg:#0f1115;--panel:#171a21;--panel2:#1d212b;--line:#262c38;--text:#e8ebf1;--muted:#98a2b3;--accent:#5865f2;--ok:#3ba55d;--warn:#faa81a;--danger:#ed4245}
-  *{box-sizing:border-box} body{margin:0;font-family:"Segoe UI",Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+  *{box-sizing:border-box} body{margin:0;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
   #app{display:grid;grid-template-columns:272px 1fr;height:100vh}
   aside{background:#12151c;border-right:1px solid var(--line);display:flex;flex-direction:column}
   .brand{padding:20px 20px 14px;display:flex;gap:12px;align-items:center}
@@ -14,7 +14,7 @@
   .brand b{font-size:17px}.brand span{display:block;color:var(--muted);font-size:12px;font-weight:400}
   nav{padding:6px 12px;display:grid;gap:4px}
   nav button{display:flex;justify-content:space-between;align-items:center;background:none;border:0;color:var(--muted);padding:10px 12px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;text-align:left}
-  nav button:hover{background:var(--panel2);color:var(--text)} nav button.active{background:#232838;color:#fff}
+  nav button:hover{background:var(--panel2);color:var(--text)} nav button.active{background:#2a2f3a;color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
   .badge{background:var(--danger);color:#fff;border-radius:999px;min-width:20px;height:20px;display:none;place-items:center;font-size:11px;padding:0 6px}
   .side-section{padding:16px 20px 8px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
   #accounts{padding:0 12px;overflow:auto;flex:1}
@@ -28,13 +28,13 @@
   header{height:64px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 24px;background:#12151c}
   header h1{font-size:17px;margin:0} #status{color:var(--muted);font-size:13px}
   .spacer{flex:1}
-  button.btn{border:0;border-radius:9px;padding:10px 14px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+  button.btn{border:1px solid rgb(255 255 255/.08);border-radius:4px;min-height:36px;padding:10px 14px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
   button.btn.secondary{background:#242a38;color:var(--text)} button.btn.danger{background:#3a2229;color:#ff9da5}
   button.btn.small{padding:7px 10px;font-size:13px}
   #panel{flex:1;overflow:auto;padding:24px}
   .view{display:none;max-width:1080px;margin:0 auto}.view.active{display:block}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+  .card{background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:16px;box-shadow:0 2px 8px rgb(0 0 0/.18)}
   .card h2{font-size:16px;margin:0 0 8px}.hint{color:var(--muted);font-size:13px;line-height:1.6}
   .acct-head{display:flex;gap:14px;align-items:center;margin-bottom:14px}
   .acct-head .avatar{width:52px;height:52px;font-size:20px}
@@ -56,6 +56,13 @@
   .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
   .stat{background:var(--panel2);border-radius:11px;padding:11px}.stat b{display:block;font-size:16px}.stat span{color:var(--muted);font-size:11px}
   input[type=color]{width:46px;height:38px;padding:3px;margin:0}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (prefers-color-scheme:light){
+    :root{--bg:#f3f3f3;--panel:#fbfbfb;--panel2:#f0f0f0;--line:#e2e2e2;--text:#1b1b1b;--muted:#5d5d5d}
+    aside,header{background:#f7f7f7} nav button.active{background:#e9edf7;color:#1b1b1b}
+    input,textarea,#groupChat{background:#fff} code{background:#f0f0f0}
+  }
+  @media (max-width:1000px){#app{grid-template-columns:76px 1fr}.brand div,nav button{font-size:0}.brand{justify-content:center}.side-section,.account span:last-child{display:none}.account{justify-content:center}.side-actions{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -67,6 +74,7 @@
       <button data-view="chat">Multi Chat <span class="badge" id="unreadBadge">0</span></button>
       <button data-view="discord">Discord</button>
       <button data-view="monitor">Monitoring</button>
+      <button data-view="settings">Settings</button>
     </nav>
     <div class="side-section">Akun Muse</div>
     <div id="accounts"></div>
@@ -111,6 +119,11 @@
           <code>!jalankan</code> / <code>!abaikan</code> untuk antrean pesan offline.<br>
           Lampiran gambar/file di pesan Discord diteruskan ke Muse; file unduhan dari Muse dikirim balik ke channel.
         </p></div>
+        <div class="card"><h2>Bot Discord terpisah per Muse</h2>
+          <p class="hint">Buat satu aplikasi bot per Muse di Discord Developer Portal, undang ke server, lalu tempel tokennya di sini. Balasan akan dikirim sebagai bot Muse itu sendiri dan bisa di-mention langsung dari dropdown Discord.</p>
+          <div id="botTokens"></div>
+          <button class="btn" id="connectBotsBtn">Hubungkan semua bot Muse</button>
+        </div>
         <div class="card"><h2>Log aktivitas</h2><div id="log"></div></div>
       </div>
       <div class="view" id="view-monitor">
@@ -120,6 +133,23 @@
           <label style="display:flex;gap:9px;align-items:center;margin:12px 0"><input id="ramSaver" type="checkbox" style="width:auto;margin:0"> Hemat RAM — tidurkan sesi yang tidak dipakai 5 menit</label>
           <div id="monitor"></div>
         </div>
+      </div>
+
+      <div class="view" id="view-settings">
+        <div class="card"><h2>Umum</h2>
+          <label style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">Minimize ke system tray <input type="checkbox" id="setTray" style="width:auto;margin:0"></label>
+          <label style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">Jalankan saat Windows login (autostart) <input type="checkbox" id="setAutostart" style="width:auto;margin:0"></label>
+          <label style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">Hemat RAM <input type="checkbox" id="setRam" style="width:auto;margin:0"></label>
+          <label style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">Notifikasi Windows <input type="checkbox" id="setNotif" style="width:auto;margin:0"></label>
+        </div>
+        <div class="card"><h2>Multi-channel Discord</h2>
+          <p class="hint">Satu baris per channel: <code>nama|channelId|handle1,handle2</code>. Contoh: <code>brainstorming|123456789|arsitek,penulis</code>. Kosongkan handle untuk semua akun.</p>
+          <textarea id="setChannels" rows="4" placeholder="brainstorming|CHANNEL_ID|muse-1,muse-2"></textarea>
+          <button class="btn" id="saveSettings">Simpan pengaturan</button>
+        </div>
+        <div class="card"><h2>Shortcut keyboard</h2><p class="hint">
+          <code>Ctrl+K</code> command palette · <code>Ctrl+1</code> Dashboard · <code>Ctrl+2</code> Multi Chat · <code>Ctrl+3</code> Discord · <code>Ctrl+4</code> Monitoring · <code>Ctrl+5</code> Settings
+        </p></div>
       </div>
     </section>
   </main>
@@ -134,7 +164,7 @@ function reportBounds(){const r=$('panel').getBoundingClientRect();window.museMu
 function showView(name){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
-  $('title').textContent={dashboard:'Dashboard',chat:'Multi Chat',discord:'Discord',monitor:'Monitoring'}[name];
+  $('title').textContent={dashboard:'Dashboard',chat:'Multi Chat',discord:'Discord',monitor:'Monitoring',settings:'Settings'}[name];
   activeId=null;window.museMulti.hideViews();renderAccounts();
   if(name==='chat'){unread=0;updateBadge()}
 }
@@ -156,7 +186,7 @@ async function renderAccounts(){
   $('accountCards').innerHTML=accounts.map(a=>`
     <div class="card">
       <div class="acct-head"><span class="avatar" style="background:${esc(a.color)}">${esc(initials(a))}</span>
-      <div><b>${esc(a.label)}</b><div class="hint">@${esc(a.mention)}${a.roleId?' · role Discord aktif':''}</div></div></div>
+      <div><b>${esc(a.label)}</b><div class="hint">@${esc(a.mention)}${a.roleId?' · role Discord aktif':''}${a.health==='logout'?' · ⚠ perlu login ulang':a.health==='ok'?' · sesi sehat':''}</div></div></div>
       ${quotaBar('Weekly',a.quota?.weekly)}${quotaBar('Additional',a.quota?.additional)}
       <div class="row">
         <button class="btn secondary small" onclick="editAccount('${a.id}')">Edit nama</button>
@@ -226,13 +256,72 @@ async function refreshMonitor(){
     </div><p class="hint">Balasan ${a.replies} · gagal ${a.failures} · rata-rata ${a.avgSeconds} detik${a.lastAt?' · terakhir '+new Date(a.lastAt).toLocaleString('id-ID'):''}</p></div>`).join('');
 }
 setInterval(refreshMonitor,3000);
+
+async function loadSettings(){
+  const s=await window.museMulti.getSettings();
+  $('setTray').checked=s.minimizeToTray!==false;
+  $('setAutostart').checked=Boolean(s.autostart);
+  $('setRam').checked=s.ramSaverEnabled!==false;
+  $('setNotif').checked=s.notifications!==false;
+  $('setChannels').value=(s.channels||[]).map(c=>`${c.name}|${c.channelId}|${(c.handles||[]).join(',')}`).join('\n');
+}
+$('saveSettings').onclick=async()=>{
+  const channels=$('setChannels').value.split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{
+    const [name,channelId,handles]=line.split('|');
+    return {name:(name||'channel').trim(),channelId:(channelId||'').trim(),handles:(handles||'').split(',').map(h=>h.trim().replace(/^@/,'')).filter(Boolean)};
+  }).filter(c=>c.channelId);
+  await window.museMulti.setSettings({minimizeToTray:$('setTray').checked,autostart:$('setAutostart').checked,ramSaverEnabled:$('setRam').checked,notifications:$('setNotif').checked,channels});
+  log('Pengaturan disimpan.');alert('Pengaturan disimpan.');
+};
+function renderBotTokens(){
+  $('botTokens').innerHTML=accounts.map(a=>`<label>${esc(a.label)} (@${esc(a.mention)})${a.botUserId?' · bot terhubung':''}</label>
+    <div class="row"><input type="password" id="bot-${a.id}" placeholder="Token bot ${esc(a.label)}">
+    <button class="btn secondary small" onclick="saveBotToken('${a.id}')">Simpan token</button></div>`).join('');
+}
+window.saveBotToken=async id=>{
+  const token=$('bot-'+id).value.trim();if(!token)return;
+  await window.museMulti.setBotToken(id,token);$('bot-'+id).value='';log('Token bot tersimpan terenkripsi.');
+};
+$('connectBotsBtn').onclick=async()=>{
+  const results=await window.museMulti.connectBots();
+  log(results.length?results.map(r=>`${r.label}: ${r.ok?'terhubung sebagai '+r.tag:'gagal '+r.message}`).join('\n'):'Belum ada token bot yang disimpan.');
+  renderAccounts();renderBotTokens();
+};
+const paletteActions=()=>[
+  ...['dashboard','chat','discord','monitor','settings'].map(v=>({label:'Buka '+v,run:()=>showView(v)})),
+  ...accounts.map(a=>({label:`Buka akun ${a.label} (@${a.mention})`,run:()=>document.querySelector(`.account[data-id="${a.id}"]`)?.click()})),
+  ...accounts.map(a=>({label:`Chat baru ${a.label}`,run:()=>newChat(a.id)})),
+  ...accounts.map(a=>({label:`Stop ${a.label}`,run:()=>stopAccount(a.id)})),
+  {label:'Perbarui kuota semua akun',run:()=>$('quotaBtn').click()},
+  {label:'Cek kesehatan sesi',run:async()=>{await window.museMulti.checkHealth();renderAccounts()}},
+];
+function renderPalette(){
+  const q=$('paletteInput').value.toLowerCase();
+  const items=paletteActions().filter(a=>a.label.toLowerCase().includes(q)).slice(0,12);
+  $('paletteList').innerHTML=items.map((a,i)=>`<button class="account" data-i="${i}">${esc(a.label)}</button>`).join('');
+  $('paletteList').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{$('palette').style.display='none';items[i].run()});
+}
+$('paletteInput').oninput=renderPalette;
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();$('palette').style.display='block';$('paletteInput').value='';renderPalette();$('paletteInput').focus()}
+  if(e.key==='Escape')$('palette').style.display='none';
+  const views=['dashboard','chat','discord','monitor','settings'];
+  if(e.ctrlKey&&views[Number(e.key)-1]){e.preventDefault();showView(views[Number(e.key)-1])}
+});
+$('palette').addEventListener('click',e=>{if(e.target.id==='palette')$('palette').style.display='none'});
 window.addEventListener('resize',reportBounds);
 (async()=>{
   const s=await window.museMulti.getDiscordSettings();
   $('channel').value=s.channelId||'';
   $('status').textContent=s.connected?'Discord terhubung':s.hasToken?'Token tersimpan, belum terhubung':'Belum terhubung ke Discord';
-  await renderAccounts();await loadGroup();refreshMonitor();reportBounds();
+  await renderAccounts();renderBotTokens();loadSettings();await loadGroup();refreshMonitor();reportBounds();
 })();
 </script>
+<div id="palette" style="display:none;position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:50">
+  <div style="max-width:560px;margin:12vh auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;box-shadow:0 16px 48px rgb(0 0 0/.4)">
+    <input id="paletteInput" placeholder="Ketik perintah atau nama akun…">
+    <div id="paletteList"></div>
+  </div>
+</div>
 </body>
 </html>

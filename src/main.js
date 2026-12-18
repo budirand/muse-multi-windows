@@ -126,7 +126,7 @@ async function waitLoaded(webContents, timeoutMs = 45000) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function dispatchToAccount(account, prompt, onProgress, onPartial = null, attachments = []) {
+async function dispatchToAccount(account, prompt, onProgress, onPartial = null, attachments = [], isRetry = false) {
   const view = ensureView(account);
   const wc = view.webContents;
   cancelledAccounts.delete(account.id);
@@ -178,7 +178,11 @@ async function dispatchToAccount(account, prompt, onProgress, onPartial = null, 
   })()`, true).catch(err => ({ ok:false, reason:String(err) }));
 
   if (!injected.ok) {
-    return { ok:false, text:`Gagal mengirim ke ${account.label}: kotak chat tidak ditemukan. Pastikan akun ini sudah login di muse.ai. (${injected.reason || ''})` };
+    onProgress(`${account.label}: kotak chat tidak ditemukan, memuat ulang sesi dan mencoba lagi…`);
+    await wc.loadURL('https://muse.ai').catch(() => {});
+    await waitLoaded(wc); await sleep(1500);
+    if (!isRetry) return dispatchToAccount(account, prompt, onProgress, onPartial, attachments, true);
+    return { ok:false, text:`Gagal mengirim ke ${account.label} setelah dicoba ulang. Pastikan akun ini sudah login di muse.ai.` };
   }
   await sleep(250);
   const sent = await wc.executeJavaScript(`(() => {
@@ -247,6 +251,7 @@ function parseMentions(text) {
   for (const a of accounts) {
     if (lower.includes('@' + a.mention.toLowerCase())) found.add(a.id);
     if (a.roleId && text.includes(`<@&${a.roleId}>`)) found.add(a.id);
+    if (a.botUserId && text.includes(`<@${a.botUserId}>`)) found.add(a.id);
   }
   if (/@semua|@all\b/.test(lower)) accounts.forEach(a => found.add(a.id));
   return [...found];
@@ -291,7 +296,7 @@ async function runGroupDispatch({ text, targetIds, depth = 0, onAgentMessage = n
       unreadCount += 1;
       win.setTitle(`(${unreadCount}) Muse Multi`);
       if (tray) tray.setToolTip(`Muse Multi — ${unreadCount} balasan belum dibaca`);
-      if (Notification.isSupported()) new Notification({ title: account.label, body: message.text.slice(0, 140) }).show();
+      if (appSettings.notifications && Notification.isSupported()) new Notification({ title: account.label, body: message.text.slice(0, 140) }).show();
     }
     if (onAgentMessage) await onAgentMessage(account, message).catch(() => {});
     return message;
@@ -315,7 +320,9 @@ function createWindow() {
   accounts = loadJson(accountsFile(), []);
   groupMessages = loadJson(groupFile(), []);
   usageStats = loadJson(statsFile(), {});
-  ramSaverEnabled = loadJson(settingsFile(), {}).ramSaverEnabled !== false;
+  const savedSettings = loadJson(settingsFile(), {});
+  ramSaverEnabled = savedSettings.ramSaverEnabled !== false;
+  appSettings = { ...appSettings, ...savedSettings };
   if (!accounts.length) {
     accounts = [1,2,3,4,5].map(n => ({
       id: crypto.randomUUID(), label: `Muse ${n}`, mention: `muse-${n}`,
@@ -326,7 +333,10 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 980, minHeight: 640,
     title: 'Muse Multi for Windows',
-    backgroundColor: '#10131a',
+    backgroundColor: '#202020',
+    backgroundMaterial: 'mica',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 40 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -344,11 +354,13 @@ function createWindow() {
     { label:'Keluar', click:() => app.quit() }
   ]));
   tray.on('double-click', () => { win.show(); win.focus(); });
-  win.on('minimize', e => { e.preventDefault(); win.hide(); });
+  win.on('minimize', e => { if (appSettings.minimizeToTray) { e.preventDefault(); win.hide(); } });
   win.on('focus', () => { unreadCount = 0; win.setTitle('Muse Multi'); if (tray) tray.setToolTip('Muse Multi'); });
   win.on('resize', layoutViews);
 }
 
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
 app.whenReady().then(() => {
   createWindow();
   if (app.isPackaged) {
@@ -441,7 +453,7 @@ ipcMain.handle('monitor:list', () => {
 });
 ipcMain.handle('monitor:ramSaver', (_e, enabled) => {
   ramSaverEnabled = Boolean(enabled);
-  saveJson(settingsFile(), { ramSaverEnabled });
+  appSettings.ramSaverEnabled = ramSaverEnabled; saveJson(settingsFile(), appSettings);
   if (ramSaverEnabled) for (const id of [...views.keys()]) if (id !== activeViewId) destroyView(id, 'RAM saver dinyalakan');
   return { ok:true, ramSaverEnabled };
 });
@@ -529,7 +541,38 @@ ipcMain.handle('account:appearance', (_e, id, color, avatar) => {
   return { ok:true, accounts: publicAccounts() };
 });
 ipcMain.handle('app:unread', () => unreadCount);
-ipcMain.handle('group:list' , () => groupMessages);
+
+ipcMain.handle('settings:get', () => ({ ...appSettings, ramSaverEnabled }));
+ipcMain.handle('settings:set', (_e, patch) => {
+  appSettings = { ...appSettings, ...patch };
+  if (typeof patch.ramSaverEnabled === 'boolean') ramSaverEnabled = patch.ramSaverEnabled;
+  saveJson(settingsFile(), appSettings);
+  app.setLoginItemSettings({ openAtLogin: Boolean(appSettings.autostart) });
+  return { ok:true, settings:{ ...appSettings, ramSaverEnabled } };
+});
+async function checkSessionHealth(account) {
+  const view = ensureView(account);
+  await waitLoaded(view.webContents);
+  const info = await view.webContents.executeJavaScript(`(() => ({
+    url: location.href,
+    text: (document.body ? document.body.innerText : '').slice(0, 4000)
+  }))()`, true).catch(() => ({ url:'', text:'' }));
+  const loggedOut = /sign in|log in|masuk|login/i.test(info.text) && !/new chat|chat baru/i.test(info.text);
+  account.health = loggedOut ? 'logout' : 'ok';
+  account.healthAt = new Date().toISOString();
+  saveAccounts();
+  if (loggedOut && appSettings.notifications && Notification.isSupported()) {
+    new Notification({ title:'Sesi Muse perlu login ulang', body:`${account.label} terdeteksi logout atau kedaluwarsa.` }).show();
+  }
+  return { id:account.id, label:account.label, health:account.health };
+}
+ipcMain.handle('health:checkAll', async () => {
+  const out = [];
+  for (const account of accounts) out.push(await checkSessionHealth(account).catch(() => ({ id:account.id, label:account.label, health:'unknown' })));
+  return out;
+});
+setInterval(() => { accounts.forEach(a => checkSessionHealth(a).catch(() => {})); }, 10 * 60 * 1000);
+ipcMain.handle('group:list'  , () => groupMessages);
 ipcMain.handle('group:clear', () => { groupMessages = []; saveGroup(); return groupMessages; });
 ipcMain.handle('group:send', async (_e, text) => {
   const userMessage = { id: crypto.randomUUID(), author:'Anda', mention:'anda', text, at:new Date().toISOString(), kind:'user' };
@@ -577,6 +620,11 @@ function chunkText(text, size = 1850) {
 }
 async function sendDiscordAs(account, text, channel) {
   const chunks = chunkText(text);
+  const ownBot = accountBots.get(account.id);
+  if (ownBot?.isReady()) {
+    const ownChannel = await ownBot.channels.fetch(channel.id).catch(() => null);
+    if (ownChannel) { for (const chunk of chunks) await ownChannel.send(chunk); return; }
+  }
   let webhook = null;
   try {
     const hooks = await channel.fetchWebhooks();
@@ -687,7 +735,8 @@ async function connectDiscord(token, channelId) {
     }
   });
   discordClient.on('messageCreate', async message => {
-    if (message.author.bot || message.channelId !== discordChannelId) return;
+    const channelMapping = (appSettings.channels || []).find(c => c.channelId === message.channelId);
+    if (message.author.bot || (message.channelId !== discordChannelId && !channelMapping)) return;
     lastDiscordMessageId = message.id;
     saveJson(path.join(dataDir(), 'discord-state.json'), { lastMessageId: message.id });
     const text = message.content.trim();
@@ -743,6 +792,12 @@ async function connectDiscord(token, channelId) {
     groupMessages.push(userMessage); saveGroup();
     let targetIds = parseMentions(text);
     if (!targetIds.length) targetIds = accounts.map(a => a.id);
+    if (channelMapping?.handles?.length) {
+      const allowed = accounts.filter(a => channelMapping.handles.includes(a.mention)).map(a => a.id);
+      targetIds = targetIds.filter(id => allowed.includes(id));
+      if (!targetIds.length) targetIds = allowed;
+    }
+    await message.react('⏳').catch(() => {});
     const names = accounts.filter(a => targetIds.includes(a.id)).map(a => a.label).join(', ');
     const attachments = [...message.attachments.values()].map(a => ({ name:a.name, url:a.url, size:a.size }));
     const dispatchText = attachments.length ? text + '\n\nLampiran dari Discord:\n' + attachments.map(a=>`- ${a.name}: ${a.url}`).join('\n') : text;
@@ -764,7 +819,11 @@ async function connectDiscord(token, channelId) {
         const files = recentDownloads.filter(d => d.accountId === account.id && d.at >= dispatchStartedAt);
         for (const f of files) await message.channel.send({ content:`📎 File dari ${account.label}: ${f.name}`, files:[f.path] }).catch(()=>{});
       }
+    }).then(async () => {
+      await message.reactions.cache.get('⏳')?.users.remove(discordClient.user.id).catch(() => {});
+      await message.react('✅').catch(() => {});
     }).catch(async err => {
+      await message.react('❌').catch(() => {});
       await message.channel.send(`❌ Bridge error: ${err.message || err}`).catch(() => {});
     });
   });
@@ -777,7 +836,33 @@ async function connectDiscord(token, channelId) {
     return { ok:false, message:`Gagal login Discord: ${err.message}` };
   }
 }
-ipcMain.handle('discord:settings', () => {
+
+async function connectAccountBots() {
+  const results = [];
+  for (const account of accounts) {
+    if (!account.botTokenEncrypted || !safeStorage.isEncryptionAvailable()) continue;
+    if (accountBots.get(account.id)?.isReady()) { results.push({ label:account.label, ok:true }); continue; }
+    try {
+      const token = safeStorage.decryptString(Buffer.from(account.botTokenEncrypted, 'base64'));
+      const client = new Client({ intents:[GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
+      await client.login(token);
+      account.botUserId = client.user.id;
+      accountBots.set(account.id, client);
+      results.push({ label:account.label, ok:true, tag:client.user.tag });
+    } catch (err) { results.push({ label:account.label, ok:false, message:err.message }); }
+  }
+  saveAccounts();
+  return results;
+}
+ipcMain.handle('bots:setToken', (_e, id, token) => {
+  const account = accounts.find(a => a.id === id);
+  if (!account || !token) return { ok:false };
+  account.botTokenEncrypted = safeStorage.encryptString(token).toString('base64');
+  saveAccounts();
+  return { ok:true };
+});
+ipcMain.handle('bots:connect', () => connectAccountBots());
+ipcMain.handle('discord:settings' , () => {
   const saved = loadDiscordSettings();
   return { channelId: saved.channelId, hasToken: Boolean(saved.token), connected: Boolean(discordClient?.isReady()) };
 });
