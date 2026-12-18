@@ -345,7 +345,9 @@ function createWindow() {
     }
   });
   win.loadFile(path.join(__dirname, 'index.html'));
-  const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAOklEQVR42mP8z8BQz0AEYBxVSF+FABJADsZ7hHkA0s2gKqYQ8s0g0oGk0Q0w0h0j0k0l0m0n0o0p0q0r0s0t0u0v0w0x0y0zAABJADsZ7hHkAAAASUVORK5CYII=');
+  win.once('ready-to-show', () => { win.show(); win.focus(); });
+  setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 3000);
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
   tray = new Tray(icon.resize({ width:16, height:16 }));
   tray.setToolTip('Muse Multi');
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -354,7 +356,7 @@ function createWindow() {
     { label:'Keluar', click:() => app.quit() }
   ]));
   tray.on('double-click', () => { win.show(); win.focus(); });
-  win.on('minimize', e => { if (appSettings.minimizeToTray) { e.preventDefault(); win.hide(); } });
+  win.on('minimize', e => { if (appSettings.minimizeToTray && tray && !tray.isDestroyed()) { e.preventDefault(); win.hide(); } });
   win.on('focus', () => { unreadCount = 0; win.setTitle('Muse Multi'); if (tray) tray.setToolTip('Muse Multi'); });
   win.on('resize', layoutViews);
 }
